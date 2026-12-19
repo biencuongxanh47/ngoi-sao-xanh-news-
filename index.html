@@ -1,1 +1,359 @@
 
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#123b58">
+  <title>NGÔI SAO XANH NEWS</title>
+  <style>
+    *{box-sizing:border-box}
+    body{margin:0;padding:16px;background:#f1f5f8;color:#172b3a;font-family:Arial,sans-serif}
+    .container{max-width:1000px;margin:auto}
+    header{background:linear-gradient(120deg,#123b58,#17634f);color:white;padding:26px;border-radius:16px 16px 0 0}
+    header h1{margin:0 0 9px;font-size:27px;letter-spacing:.5px}
+    header p{margin:0;color:#dceaf2;font-size:13px;line-height:1.6}
+    .header-bottom{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-top:22px;font-size:12px}
+    .connection{display:flex;align-items:center;gap:8px}
+    .dot{width:9px;height:9px;border-radius:50%;background:#e5b84b}
+    main{background:white;padding:22px;border-radius:0 0 16px 16px;box-shadow:0 5px 20px #102b3a12}
+    .section{margin-bottom:25px}
+    h2{font-size:17px;color:#164b67;margin:0 0 9px}
+    .section-desc{font-size:13px;color:#637381;line-height:1.6;margin:0 0 13px}
+    .card{border:1px solid #dce5eb;border-radius:12px;padding:18px;background:#fff}
+    button{border:0;border-radius:8px;padding:12px 17px;font-weight:bold;cursor:pointer;font-size:13px}
+    button:disabled{opacity:.55;cursor:wait}
+    .primary{background:#155b73;color:white}
+    .secondary{background:#e8f0f4;color:#17445c}
+    .primary-full{width:100%;margin-top:14px}
+    .choice{display:flex;gap:24px;flex-wrap:wrap;margin-bottom:20px}
+    .choice label{font-size:14px;cursor:pointer}
+    input[type=radio]{accent-color:#17634f}
+    .field-title{font-size:12px;font-weight:bold;color:#36566a;margin:15px 0 8px}
+    textarea,input,select{width:100%;border:1px solid #cbd8e0;border-radius:8px;padding:12px;font:14px Arial;color:#172b3a;background:white}
+    textarea{min-height:125px;resize:vertical;line-height:1.6}
+    input:focus,textarea:focus,select:focus{outline:2px solid #b7d9df;border-color:#287b83}
+    .hint,.status{font-size:12px;color:#6b7c88;line-height:1.6;margin-top:10px}
+    .success{color:#16734b}
+    .error{color:#bd3434}
+    .news-list{margin-top:12px;display:grid;gap:10px}
+    .news-item{border:1px solid #e0e8ed;border-radius:9px;padding:12px}
+    .news-title{font-weight:bold;font-size:14px;line-height:1.5}
+    .news-meta{font-size:12px;color:#72818a;margin-top:6px}
+    .news-meta a{color:#176b85;text-decoration:none}
+    .empty{padding:18px;text-align:center;color:#7c8991;font-size:13px;background:#f7f9fa;border-radius:8px}
+    .tag-list{display:flex;gap:7px;flex-wrap:wrap;margin-top:13px}
+    .tag,.info-chip{background:#edf4f5;color:#28596a;border-radius:20px;padding:6px 10px;font-size:11px}
+    .result{background:#f9fbfc}
+    .result-info{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
+    .source-list{padding-left:22px;font-size:13px;line-height:1.8}
+    .source-list a{color:#176b85;overflow-wrap:anywhere}
+    .actions{display:flex;gap:9px;flex-wrap:wrap;margin-top:15px}
+    .footer{text-align:center;color:#71808a;font-size:11px;line-height:1.8;padding:20px 8px}
+    .footer strong{color:#174c63;font-size:13px}
+    .loading{display:inline-block;width:12px;height:12px;border:2px solid #c8d8df;border-top-color:#17634f;border-radius:50%;animation:spin .8s linear infinite;margin-right:7px;vertical-align:middle}
+    @keyframes spin{to{transform:rotate(360deg)}}
+    @media(max-width:600px){body{padding:8px}header{padding:20px}header h1{font-size:22px}main{padding:14px}.card{padding:14px}.choice{gap:13px;flex-direction:column}.actions button{width:100%}}
+  </style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <h1>NGÔI SAO XANH NEWS</h1>
+    <p>ỨNG DỤNG TỔNG HỢP, PHÂN TÍCH VÀ BIÊN TẬP THÔNG TIN BÁO CHÍ BẰNG TRÍ TUỆ NHÂN TẠO</p>
+    <div class="header-bottom">
+      <span>HỆ THỐNG HỖ TRỢ BIÊN TẬP BẢN TIN</span>
+      <span class="connection"><span class="dot" id="connectionDot"></span><span id="connectionText">Đang kiểm tra hệ thống...</span></span>
+    </div>
+  </header>
+
+  <main>
+    <section class="section">
+      <h2>01. TIN MỚI TRONG NGÀY</h2>
+      <p class="section-desc">Danh sách các bài báo đã được thu thập và lưu trong hệ thống.</p>
+      <div class="card">
+        <button class="secondary" id="loadBtn" onclick="loadNews()">↻ CẬP NHẬT DANH SÁCH TIN</button>
+        <div id="newsStatus" class="status"></div>
+        <div id="newsList" class="news-list">
+          <div class="empty">Nhấn cập nhật để tải danh sách bài báo đã lưu.</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section">
+      <h2>02. LỰA CHỌN CÁCH TỔNG HỢP</h2>
+      <p class="section-desc">Cung cấp đường link bài báo để hệ thống đọc, phân tích và biên tập.</p>
+      <div class="card">
+        <div class="choice">
+          <label><input type="radio" name="mode" value="ai" checked> AI tự lựa chọn tin</label>
+          <label><input type="radio" name="mode" value="manual"> Tôi lựa chọn tin</label>
+        </div>
+        <div class="field-title">ĐƯỜNG LINK BÀI BÁO</div>
+        <textarea id="links" placeholder="Dán đường link bài báo tại đây...&#10;Mỗi đường link một dòng.&#10;Ví dụ: https://baochinhphu.vn/..."></textarea>
+        <p class="hint">Hỗ trợ tối đa 10 đường link trong một lần xử lý. Chỉ sử dụng bài báo công khai, được phép khai thác.</p>
+        <button class="primary primary-full" id="analyzeBtn" onclick="analyze()">✧ PHÂN TÍCH VÀ BIÊN TẬP BẰNG AI</button>
+        <div id="processStatus" class="status"></div>
+      </div>
+    </section>
+
+    <section class="section">
+      <h2>03. TÙY CHỌN BIÊN TẬP</h2>
+      <div class="card">
+        <div class="field-title">PHONG CÁCH BẢN TIN</div>
+        <select id="style">
+          <option value="Thời sự, giọng phát thanh, không suy diễn.">Thời sự – Giọng phát thanh</option>
+          <option value="Trang trọng, chính luận, ngôn ngữ báo chí chính thống, không suy diễn.">Chính luận – Trang trọng</option>
+          <option value="Ngắn gọn, súc tích, tập trung vào thông tin chính, không suy diễn.">Ngắn gọn – Súc tích</option>
+          <option value="Giọng phát thanh truyền hình, mạch lạc, dễ nghe, có câu chuyển tiếp tự nhiên, không suy diễn.">Phát thanh – Truyền hình</option>
+        </select>
+        <div class="tag-list">
+          <span class="tag">Văn phong thời sự</span>
+          <span class="tag">Giọng phát thanh</span>
+          <span class="tag">Không suy diễn</span>
+          <span class="tag">Giữ nguyên số liệu</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="section card result">
+      <h2>04. KẾT QUẢ BẢN TIN</h2>
+      <p class="section-desc">Người biên tập cần kiểm duyệt nội dung trước khi sử dụng.</p>
+      <div class="field-title">TIÊU ĐỀ BẢN TIN</div>
+      <input id="title" placeholder="AI sẽ tự động đặt tiêu đề phù hợp...">
+      <div class="field-title">NỘI DUNG ĐÃ BIÊN TẬP</div>
+      <textarea id="content" placeholder="Nội dung bản tin sau khi AI xử lý sẽ xuất hiện tại đây..."></textarea>
+      <div class="result-info" id="resultInfo" style="display:none">
+        <span class="info-chip" id="articleCount"></span>
+        <span class="info-chip" id="usedCount"></span>
+        <span class="info-chip" id="bulletinId"></span>
+      </div>
+      <div class="field-title">NGUỒN TIN ĐƯỢC SỬ DỤNG</div>
+      <div id="sourceList" class="status">Chưa có nguồn tin.</div>
+      <div class="actions">
+        <button class="primary" onclick="copyNews()">SAO CHÉP BẢN TIN</button>
+        <button class="secondary" onclick="resetForm()">LÀM LẠI</button>
+      </div>
+      <div id="copyStatus" class="status"></div>
+    </section>
+  </main>
+
+  <div class="footer">
+    <strong>NGÔI SAO XANH NEWS</strong><br>
+    ỨNG DỤNG HỖ TRỢ TỔNG HỢP VÀ BIÊN TẬP THÔNG TIN BÁO CHÍ<br>
+    BAN CHỈ HUY BỘ ĐỘI BIÊN PHÒNG TỈNH ĐẮK LẮK
+  </div>
+</div>
+
+<script>
+const API_URL = "https://ngoi-sao-xanh-news-api.donbienphong344.workers.dev";
+
+async function callAPI(action, params = {}) {
+  const response = await fetch(API_URL, {
+    method: "POST",
+    headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({action, params})
+  });
+
+  const result = await response.json();
+
+  if (!response.ok || !result || result.success !== true) {
+    throw new Error(result && result.message ? result.message : "Máy chủ trả về lỗi.");
+  }
+  return result.data;
+}
+
+function setConnection(ok, message) {
+  document.getElementById("connectionDot").style.background = ok ? "#55d99a" : "#e76c6c";
+  document.getElementById("connectionText").textContent = message;
+}
+
+async function checkConnection() {
+  try {
+    await callAPI("getSystemStatus");
+    setConnection(true, "Đã kết nối máy chủ");
+  } catch (error) {
+    setConnection(false, "Chưa kết nối được hệ thống");
+    console.error(error);
+  }
+}
+
+window.addEventListener("load", checkConnection);
+
+async function loadNews() {
+  const button = document.getElementById("loadBtn");
+  const status = document.getElementById("newsStatus");
+  const list = document.getElementById("newsList");
+
+  button.disabled = true;
+  status.className = "status";
+  status.innerHTML = '<span class="loading"></span>Đang tải danh sách bài báo...';
+
+  try {
+    const result = await callAPI("getRecentArticles");
+    const articles = Array.isArray(result) ? result : (result.articles || []);
+    list.innerHTML = "";
+
+    if (!articles.length) {
+      list.innerHTML = '<div class="empty">Chưa có bài báo nào được lưu trong hệ thống.</div>';
+      status.textContent = "Đã kết nối dữ liệu. Chưa có bài báo.";
+      return;
+    }
+
+    articles.forEach(article => {
+      const item = document.createElement("div");
+      item.className = "news-item";
+
+      const title = document.createElement("div");
+      title.className = "news-title";
+      title.textContent = article.title || "Chưa có tiêu đề";
+      item.appendChild(title);
+
+      const meta = document.createElement("div");
+      meta.className = "news-meta";
+      meta.textContent = [article.source, article.date, article.status].filter(Boolean).join(" | ");
+      item.appendChild(meta);
+
+      if (article.url) {
+        const link = document.createElement("a");
+        link.href = article.url;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        link.textContent = "Mở bài báo";
+        const line = document.createElement("div");
+        line.className = "news-meta";
+        line.appendChild(link);
+        item.appendChild(line);
+      }
+      list.appendChild(item);
+    });
+
+    status.className = "status success";
+    status.textContent = "Đã tải " + articles.length + " bài báo gần nhất.";
+  } catch (error) {
+    status.className = "status error";
+    status.textContent = "Không tải được danh sách: " + error.message;
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function analyze() {
+  const button = document.getElementById("analyzeBtn");
+  const status = document.getElementById("processStatus");
+  const urls = document.getElementById("links").value
+    .split(/\r?\n/).map(x => x.trim()).filter(Boolean);
+  const mode = document.querySelector('input[name="mode"]:checked').value;
+  const style = document.getElementById("style").value;
+
+  if (!urls.length) {
+    status.className = "status error";
+    status.textContent = "Vui lòng nhập ít nhất một đường link bài báo.";
+    return;
+  }
+  if (urls.length > 10) {
+    status.className = "status error";
+    status.textContent = "Mỗi lần chỉ được xử lý tối đa 10 đường link.";
+    return;
+  }
+  if (urls.some(url => !/^https?:\/\//i.test(url))) {
+    status.className = "status error";
+    status.textContent = "Có đường link không đúng định dạng http hoặc https.";
+    return;
+  }
+
+  button.disabled = true;
+  button.textContent = "ĐANG PHÂN TÍCH...";
+  status.className = "status";
+  status.innerHTML = '<span class="loading"></span>Đang đọc bài báo và biên tập bằng AI. Vui lòng chờ...';
+  document.getElementById("copyStatus").textContent = "";
+
+  try {
+    const result = await callAPI("analyzeArticles", {urls, mode, style});
+
+    document.getElementById("title").value = result.title || "";
+    document.getElementById("content").value = result.content || "";
+    document.getElementById("articleCount").textContent = "Đã đọc: " + (result.articleCount ?? 0) + " bài";
+    document.getElementById("usedCount").textContent = "Đã sử dụng: " + (result.usedCount ?? 0) + " bài";
+    document.getElementById("bulletinId").textContent = "Mã bản tin: " + (result.id || "—");
+    document.getElementById("resultInfo").style.display = "flex";
+
+    renderSources(result.usedSources || []);
+    status.className = "status success";
+    status.textContent = "Đã hoàn thành. Hãy kiểm duyệt nội dung và đối chiếu nguồn trước khi sử dụng.";
+
+    if (result.errors && result.errors.length) {
+      status.textContent += " Có " + result.errors.length + " đường link không đọc được.";
+    }
+  } catch (error) {
+    status.className = "status error";
+    status.textContent = "Lỗi xử lý: " + error.message;
+  } finally {
+    button.disabled = false;
+    button.textContent = "✧ PHÂN TÍCH VÀ BIÊN TẬP BẰNG AI";
+  }
+}
+
+function renderSources(sources) {
+  const container = document.getElementById("sourceList");
+  container.innerHTML = "";
+
+  if (!sources || !sources.length) {
+    container.textContent = "Không có nguồn tin được ghi nhận.";
+    return;
+  }
+
+  const list = document.createElement("ol");
+  list.className = "source-list";
+
+  sources.forEach(source => {
+    const item = document.createElement("li");
+    const name = typeof source === "string" ? source : (source.title || source.name || source.url || "Nguồn tin");
+    if (source && typeof source === "object" && source.url) {
+      const link = document.createElement("a");
+      link.href = source.url;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      link.textContent = name;
+      item.appendChild(link);
+    } else {
+      item.textContent = name;
+    }
+    list.appendChild(item);
+  });
+  container.appendChild(list);
+}
+
+async function copyNews() {
+  const title = document.getElementById("title").value.trim();
+  const content = document.getElementById("content").value.trim();
+  const status = document.getElementById("copyStatus");
+
+  if (!title && !content) {
+    status.className = "status error";
+    status.textContent = "Chưa có nội dung để sao chép.";
+    return;
+  }
+
+  try {
+    await navigator.clipboard.writeText((title ? title + "\n\n" : "") + content);
+    status.className = "status success";
+    status.textContent = "Đã sao chép bản tin.";
+  } catch (error) {
+    status.className = "status error";
+    status.textContent = "Không thể sao chép tự động. Anh có thể chọn và sao chép nội dung thủ công.";
+  }
+}
+
+function resetForm() {
+  document.getElementById("links").value = "";
+  document.getElementById("title").value = "";
+  document.getElementById("content").value = "";
+  document.getElementById("resultInfo").style.display = "none";
+  document.getElementById("sourceList").textContent = "Chưa có nguồn tin.";
+  document.getElementById("processStatus").textContent = "";
+  document.getElementById("copyStatus").textContent = "";
+}
+</script>
+</body>
+</html>
+
