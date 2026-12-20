@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="vi">
 <head>
@@ -68,6 +67,13 @@
     .small-note{font-size:11px;color:#71818b;line-height:1.6}
 
     @media(max-width:600px){body{padding:8px}header{padding:20px}header h1{font-size:22px}main{padding:14px}.card{padding:14px}.choice{gap:13px;flex-direction:column}.actions button{width:100%}}
+
+    /* Thông báo cập nhật phiên bản PWA */
+    #appUpdateNotice{display:none;position:fixed;left:50%;bottom:18px;transform:translateX(-50%);width:min(560px,calc(100% - 24px));z-index:9999;background:#123b58;color:#fff;padding:14px 16px;border-radius:12px;box-shadow:0 8px 28px #102b3a40;align-items:center;justify-content:space-between;gap:12px}
+    #appUpdateNotice.show{display:flex}
+    #appUpdateNotice p{margin:0;font-size:13px;line-height:1.5}
+    #appUpdateButton{flex-shrink:0;background:#f2c14e;color:#17384b;padding:10px 13px}
+    @media(max-width:480px){#appUpdateNotice{align-items:stretch;flex-direction:column}#appUpdateButton{width:100%}}
   </style>
 
   <link rel="manifest" href="./manifest.json">
@@ -75,7 +81,6 @@
   <link rel="apple-touch-icon" href="./assets/apple-touch-icon.png">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-
 </head>
 <body>
 
@@ -131,7 +136,6 @@
         <div id="processStatus" class="status"></div>
       </div>
     </section>
-
 
     <section class="section">
       <h2>03. SỐ HÓA BÁO IN – ẢNH VÀ PDF</h2>
@@ -666,7 +670,6 @@ async function loadImageHistory() {
 window.addEventListener('load', () => {
   loadImageHistory();
 });
-
 </script>
 
 <script>
@@ -675,13 +678,6 @@ window.addEventListener('load', () => {
   const installButton = document.getElementById('pwaInstallButton');
   const help = document.getElementById('pwaInstallHelp');
   let deferredPrompt = null;
-
-  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
-    window.addEventListener('load', () => {
-      navigator.serviceWorker.register('./service-worker.js')
-        .catch(err => console.warn('Không đăng ký được service worker:', err));
-    });
-  }
 
   const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
   const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
@@ -719,6 +715,96 @@ window.addEventListener('load', () => {
   window.addEventListener('appinstalled', () => {
     panel.style.display = 'none';
     deferredPrompt = null;
+  });
+})();
+</script>
+
+<div id="appUpdateNotice" role="status" aria-live="polite">
+  <p><strong>CÓ PHIÊN BẢN MỚI</strong><br>NGÔI SAO XANH NEWS đã sẵn sàng cập nhật.</p>
+  <button id="appUpdateButton" type="button">CẬP NHẬT NGAY</button>
+</div>
+
+<script>
+(() => {
+  if (!('serviceWorker' in navigator) || !/^https?:$/.test(location.protocol)) return;
+
+  const notice = document.getElementById('appUpdateNotice');
+  const updateButton = document.getElementById('appUpdateButton');
+  let registration = null;
+  let refreshing = false;
+
+  function showUpdateNotice() {
+    notice.classList.add('show');
+  }
+
+  function watchRegistration(reg) {
+    registration = reg;
+
+    if (reg.waiting && navigator.serviceWorker.controller) {
+      showUpdateNotice();
+    }
+
+    reg.addEventListener('updatefound', () => {
+      const installing = reg.installing;
+      if (!installing) return;
+
+      installing.addEventListener('statechange', () => {
+        if (
+          installing.state === 'installed' &&
+          navigator.serviceWorker.controller
+        ) {
+          showUpdateNotice();
+        }
+      });
+    });
+  }
+
+  window.addEventListener('load', async () => {
+    try {
+      const reg = await navigator.serviceWorker.register(
+        './service-worker.js',
+        {updateViaCache:'none'}
+      );
+
+      watchRegistration(reg);
+
+      // Kiểm tra phiên bản mới từ máy chủ khi mở ứng dụng.
+      await reg.update().catch(() => {});
+    } catch (error) {
+      console.warn('Không thể kiểm tra phiên bản ứng dụng:', error);
+    }
+  });
+
+  // Kiểm tra lại khi người dùng quay lại ứng dụng hoặc có kết nối mạng.
+  window.addEventListener('focus', () => {
+    if (registration) registration.update().catch(() => {});
+  });
+
+  window.addEventListener('online', () => {
+    if (registration) registration.update().catch(() => {});
+  });
+
+  // Người dùng chủ động đồng ý cập nhật.
+  updateButton.addEventListener('click', () => {
+    if (!registration || !registration.waiting) {
+      notice.classList.remove('show');
+      if (registration) registration.update().catch(() => {});
+      return;
+    }
+
+    updateButton.disabled = true;
+    updateButton.textContent = 'ĐANG CẬP NHẬT...';
+
+    registration.waiting.postMessage({
+      type:'SKIP_WAITING'
+    });
+  });
+
+  // Tải lại trang khi Service Worker mới đã tiếp quản.
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (refreshing) return;
+    refreshing = true;
+    window.location.reload();
   });
 })();
 </script>
