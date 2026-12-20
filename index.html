@@ -433,7 +433,7 @@ function resetForm() {
 // ====== XỬ LÝ TÀI LIỆU ẢNH/PDF ======
 let imageArticlesCache = [];
 const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
-const IMAGE_CHUNK_BYTES = 240 * 1024; // base64 ~320 KB, an toàn với giới hạn request
+const IMAGE_CHUNK_BYTES = 128 * 1024; // base64 ~171 KB, giảm tải cho Apps Script/Worker
 
 function formatBytes(bytes) {
   if (bytes < 1024) return bytes + ' B';
