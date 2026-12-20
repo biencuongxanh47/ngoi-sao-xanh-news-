@@ -66,6 +66,20 @@
     .progress-fill{height:100%;width:0;background:#17634f;transition:width .15s}
     .small-note{font-size:11px;color:#71818b;line-height:1.6}
 
+
+    /* PHÒNG THU ÂM AI – kết nối CIT Voice Studio chạy cục bộ */
+    .studio-card{border:1px solid #cfe0e6;border-radius:12px;padding:18px;background:linear-gradient(145deg,#fbfefe,#f2f8f7)}
+    .studio-status{display:flex;align-items:center;gap:9px;flex-wrap:wrap;font-size:13px;margin:10px 0}
+    .studio-led{width:9px;height:9px;border-radius:50%;background:#d69b32;display:inline-block;flex-shrink:0}
+    .studio-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+    .studio-audio{width:100%;margin-top:12px}
+    .studio-actions{display:flex;gap:9px;flex-wrap:wrap;margin-top:14px}
+    .studio-actions button{flex:1;min-width:150px}
+    .studio-download{display:none;text-decoration:none;text-align:center;border-radius:8px;padding:12px 17px;background:#e8f0f4;color:#17445c;font-weight:bold;font-size:13px}
+    .studio-download.show{display:block}
+    .studio-note{font-size:12px;line-height:1.6;color:#637381;margin-top:10px}
+    @media(max-width:600px){.studio-grid{grid-template-columns:1fr}.studio-actions button,.studio-download{width:100%;flex-basis:100%}}
+
     @media(max-width:600px){body{padding:8px}header{padding:20px}header h1{font-size:22px}main{padding:14px}.card{padding:14px}.choice{gap:13px;flex-direction:column}.actions button{width:100%}}
 
     /* Thông báo cập nhật phiên bản PWA */
@@ -214,6 +228,50 @@
       </div>
       <div id="copyStatus" class="status"></div>
     </section>
+
+    <section class="section" id="aiRecordingSection">
+      <h2>06. PHÒNG THU ÂM AI</h2>
+      <p class="section-desc">Đọc bản tin đã biên tập bằng CIT Voice Studio đang chạy trên máy tính này. Không cần sao chép nội dung sang phần mềm khác.</p>
+      <div class="studio-card">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+          <strong style="color:#164b67">KẾT NỐI CIT VOICE STUDIO</strong>
+          <button class="secondary" type="button" id="citCheckBtn" onclick="checkCitConnection()">KIỂM TRA KẾT NỐI</button>
+        </div>
+        <div class="studio-status" aria-live="polite">
+          <span class="studio-led" id="citStatusLed"></span>
+          <span id="citStatusText">Chưa kiểm tra kết nối.</span>
+        </div>
+        <div class="field-title">BẢN TIN SẼ ĐƯỢC ĐỌC</div>
+        <textarea id="citReadPreview" readonly placeholder="Hoàn thiện nội dung tại mục 05. Kết quả bản tin, nội dung sẽ tự động hiển thị tại đây." style="min-height:150px;background:#f8fafb"></textarea>
+        <div class="small-note" id="citTextCount">Chưa có nội dung để thu âm.</div>
+        <div class="studio-grid">
+          <div>
+            <div class="field-title">GIỌNG ĐỌC</div>
+            <select id="citVoiceSelect" disabled>
+              <option value="Minh Đức">Minh Đức – Nam, miền Bắc, tin tức</option>
+            </select>
+          </div>
+          <div>
+            <div class="field-title">TỐC ĐỘ ĐỌC</div>
+            <select id="citSpeedSelect">
+              <option value="0.9">0.9 – Chậm, rõ</option>
+              <option value="0.95">0.95 – Hơi chậm</option>
+              <option value="1.0" selected>1.0 – Tiêu chuẩn</option>
+              <option value="1.05">1.05 – Nhanh nhẹ</option>
+              <option value="1.1">1.1 – Nhanh</option>
+            </select>
+          </div>
+        </div>
+        <div class="studio-actions">
+          <button class="primary" type="button" id="citGenerateBtn" onclick="generateCitAudio()">TẠO BẢN THU ÂM MP3</button>
+          <a class="studio-download" id="citDownloadLink" href="#" download="ban-tin-bien-phong.mp3">TẢI FILE ÂM THANH</a>
+        </div>
+        <div id="citGenerateStatus" class="status" aria-live="polite"></div>
+        <audio id="citAudioPlayer" class="studio-audio" controls style="display:none"></audio>
+        <p class="studio-note">Lưu ý: CIT Voice Studio phải đang mở trên chính máy tính này. Nội dung được lấy trực tiếp từ mục 05; hệ thống không tự ý biên tập, thêm hoặc lược bỏ câu chữ. File âm thanh được tạo trên máy tính, không gửi lên Google Drive hay Cloudflare.</p>
+      </div>
+    </section>
+
   </main>
 
   <div class="footer">
@@ -669,6 +727,175 @@ async function loadImageHistory() {
 
 window.addEventListener('load', () => {
   loadImageHistory();
+});
+</script>
+
+
+<script>
+// ====== PHÒNG THU ÂM AI – CIT Voice Studio cục bộ ======
+const CIT_BASE_URL = 'http://127.0.0.1:8001';
+let citConnected = false;
+let citAudioObjectUrl = null;
+let citLastAudioBlob = null;
+let citLastAudioExtension = 'mp3';
+
+function getCitReadText() {
+  const title = document.getElementById('title').value.trim();
+  const content = document.getElementById('content').value.trim();
+  return [title, content].filter(Boolean).join('.\n\n');
+}
+
+function refreshCitPreview() {
+  const text = getCitReadText();
+  document.getElementById('citReadPreview').value = text;
+  document.getElementById('citTextCount').textContent = text
+    ? 'Nội dung thu âm: ' + text.length.toLocaleString('vi-VN') + ' ký tự.'
+    : 'Chưa có nội dung để thu âm.';
+}
+
+function setCitStatus(message, type='') {
+  const led = document.getElementById('citStatusLed');
+  const label = document.getElementById('citStatusText');
+  label.textContent = message;
+  led.style.background = type === 'success' ? '#20a46b' : type === 'error' ? '#d94b4b' : '#d69b32';
+}
+
+function setCitGenerateStatus(message, type='') {
+  const el = document.getElementById('citGenerateStatus');
+  el.className = 'status' + (type ? ' ' + type : '');
+  el.textContent = message;
+}
+
+async function checkCitConnection() {
+  const button = document.getElementById('citCheckBtn');
+  const voiceSelect = document.getElementById('citVoiceSelect');
+  button.disabled = true;
+  button.textContent = 'ĐANG KIỂM TRA...';
+  setCitStatus('Đang kiểm tra CIT Voice Studio...', '');
+  try {
+    const healthResponse = await fetch(CIT_BASE_URL + '/health', {
+      method: 'GET',
+      mode: 'cors',
+      cache: 'no-store'
+    });
+    if (!healthResponse.ok) throw new Error('CIT phản hồi HTTP ' + healthResponse.status + '.');
+    const health = await healthResponse.json();
+    if (health.status !== 'ok') throw new Error(health.message || 'Mô hình giọng đọc chưa sẵn sàng.');
+
+    const voicesResponse = await fetch(CIT_BASE_URL + '/voices', {
+      method: 'GET',
+      mode: 'cors',
+      cache: 'no-store'
+    });
+    if (!voicesResponse.ok) throw new Error('Không tải được danh sách giọng đọc (HTTP ' + voicesResponse.status + ').');
+    const voices = await voicesResponse.json();
+    if (!Array.isArray(voices) || !voices.length) throw new Error('CIT chưa cung cấp danh sách giọng đọc.');
+
+    voiceSelect.innerHTML = '';
+    voices.forEach(voice => {
+      const id = voice.id || voice.name;
+      if (!id) return;
+      const option = document.createElement('option');
+      option.value = id;
+      option.textContent = voice.description ? id + ' – ' + voice.description : id;
+      voiceSelect.appendChild(option);
+    });
+    if (![...voiceSelect.options].some(option => option.value === 'Minh Đức')) {
+      const preferred = document.createElement('option');
+      preferred.value = 'Minh Đức';
+      preferred.textContent = 'Minh Đức';
+      voiceSelect.insertBefore(preferred, voiceSelect.firstChild);
+    }
+    voiceSelect.value = [...voiceSelect.options].some(option => option.value === 'Minh Đức') ? 'Minh Đức' : voiceSelect.options[0].value;
+    voiceSelect.disabled = false;
+    citConnected = true;
+    setCitStatus('Đã kết nối – ' + (health.engine || 'CIT Voice Studio') + ' · ' + (health.sample_rate ? Math.round(health.sample_rate / 1000) + ' kHz' : 'sẵn sàng'), 'success');
+    setCitGenerateStatus('Kết nối thành công. Có thể tạo bản thu âm.', 'success');
+  } catch (error) {
+    citConnected = false;
+    voiceSelect.disabled = true;
+    setCitStatus('Chưa kết nối được CIT Voice Studio.', 'error');
+    setCitGenerateStatus('Không kết nối được: ' + error.message + ' Hãy mở CIT Voice Studio và kiểm tra lại. Nếu trình duyệt hỏi quyền truy cập mạng cục bộ, hãy cho phép.', 'error');
+  } finally {
+    button.disabled = false;
+    button.textContent = 'KIỂM TRA KẾT NỐI';
+  }
+}
+
+async function generateCitAudio() {
+  refreshCitPreview();
+  const text = getCitReadText();
+  if (!text) {
+    setCitGenerateStatus('Chưa có bản tin. Hãy hoàn thiện tiêu đề và nội dung tại mục 05 trước.', 'error');
+    return;
+  }
+  if (!citConnected) {
+    setCitGenerateStatus('Chưa xác nhận kết nối CIT. Nhấn “KIỂM TRA KẾT NỐI” trước khi tạo âm thanh.', 'error');
+    return;
+  }
+
+  const button = document.getElementById('citGenerateBtn');
+  const downloadLink = document.getElementById('citDownloadLink');
+  const player = document.getElementById('citAudioPlayer');
+  button.disabled = true;
+  button.textContent = 'ĐANG TẠO ÂM THANH...';
+  downloadLink.classList.remove('show');
+  setCitGenerateStatus('CIT đang tạo giọng đọc. Thời gian xử lý phụ thuộc độ dài bản tin, vui lòng chờ...', '');
+  try {
+    const response = await fetch(CIT_BASE_URL + '/api/tts/generate', {
+      method: 'POST',
+      mode: 'cors',
+      headers: {'Content-Type': 'application/json', 'Accept': 'audio/mpeg, audio/wav'},
+      body: JSON.stringify({
+        text,
+        voice_id: document.getElementById('citVoiceSelect').value || 'Minh Đức',
+        speed: Number(document.getElementById('citSpeedSelect').value || 1),
+        format: 'mp3',
+        use_pronunciation_dict: true
+      })
+    });
+    if (!response.ok) {
+      let detail = 'HTTP ' + response.status;
+      try {
+        const err = await response.json();
+        if (err.detail) detail += ': ' + (typeof err.detail === 'string' ? err.detail : JSON.stringify(err.detail));
+      } catch (_) {}
+      throw new Error(detail);
+    }
+    const blob = await response.blob();
+    if (!blob.size) throw new Error('CIT trả về file âm thanh rỗng.');
+    const mime = (response.headers.get('Content-Type') || blob.type || '').toLowerCase();
+    citLastAudioExtension = mime.includes('mpeg') || mime.includes('mp3') ? 'mp3' : 'wav';
+    citLastAudioBlob = blob;
+    if (citAudioObjectUrl) URL.revokeObjectURL(citAudioObjectUrl);
+    citAudioObjectUrl = URL.createObjectURL(blob);
+    player.src = citAudioObjectUrl;
+    player.style.display = 'block';
+    player.load();
+
+    const safeDate = new Date().toISOString().replace(/[:.]/g, '-');
+    downloadLink.href = citAudioObjectUrl;
+    downloadLink.download = 'ban-tin-bien-phong-' + safeDate + '.' + citLastAudioExtension;
+    downloadLink.textContent = 'TẢI FILE ' + citLastAudioExtension.toUpperCase();
+    downloadLink.classList.add('show');
+
+    const aiLabel = response.headers.get('X-AI-Generated') === 'true' ? ' · Đã nhận diện là âm thanh AI' : '';
+    const duration = response.headers.get('X-Duration-Seconds');
+    setCitGenerateStatus('Đã tạo âm thanh thành công (' + citLastAudioExtension.toUpperCase() + ', ' + (blob.size / 1024).toFixed(1) + ' KB' + (duration ? ', khoảng ' + Number(duration).toFixed(1) + ' giây' : '') + ').' + aiLabel + ' Anh có thể nghe thử hoặc tải file.', 'success');
+  } catch (error) {
+    setCitGenerateStatus('Tạo âm thanh chưa thành công: ' + error.message, 'error');
+  } finally {
+    button.disabled = false;
+    button.textContent = 'TẠO BẢN THU ÂM MP3';
+  }
+}
+
+window.addEventListener('load', () => {
+  const title = document.getElementById('title');
+  const content = document.getElementById('content');
+  title.addEventListener('input', refreshCitPreview);
+  content.addEventListener('input', refreshCitPreview);
+  refreshCitPreview();
 });
 </script>
 
