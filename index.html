@@ -53,6 +53,20 @@
     .footer strong{color:#174c63;font-size:13px}
     .loading{display:inline-block;width:12px;height:12px;border:2px solid #c8d8df;border-top-color:#17634f;border-radius:50%;animation:spin .8s linear infinite;margin-right:7px;vertical-align:middle}
     @keyframes spin{to{transform:rotate(360deg)}}
+
+    .upload-zone{border:1px dashed #8eabb9;border-radius:10px;padding:16px;background:#f8fbfc}
+    .file-row{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:9px 0;border-bottom:1px solid #e6edf1;font-size:12px}
+    .article-card{border:1px solid #dce5eb;border-radius:10px;padding:13px;margin-top:10px;background:#fff}
+    .article-head{display:flex;gap:10px;align-items:flex-start}
+    .article-head input{width:auto;margin-top:3px;transform:scale(1.15)}
+    .article-title{font-weight:bold;font-size:14px;line-height:1.5;color:#173f56}
+    .article-meta{font-size:11px;color:#71818b;line-height:1.6;margin-top:5px}
+    .article-excerpt{font-size:12px;line-height:1.6;color:#405766;margin-top:8px;white-space:pre-wrap}
+    .article-original{width:100%;min-height:180px;margin-top:9px;font-size:12px}
+    .progress-track{height:8px;background:#e8eef1;border-radius:8px;overflow:hidden;margin-top:10px}
+    .progress-fill{height:100%;width:0;background:#17634f;transition:width .15s}
+    .small-note{font-size:11px;color:#71818b;line-height:1.6}
+
     @media(max-width:600px){body{padding:8px}header{padding:20px}header h1{font-size:22px}main{padding:14px}.card{padding:14px}.choice{gap:13px;flex-direction:column}.actions button{width:100%}}
   </style>
 
@@ -118,8 +132,47 @@
       </div>
     </section>
 
+
     <section class="section">
-      <h2>03. TÙY CHỌN BIÊN TẬP</h2>
+      <h2>03. SỐ HÓA BÁO IN – ẢNH VÀ PDF</h2>
+      <p class="section-desc">Tải ảnh JPG/PNG hoặc PDF scan. Hệ thống nhận diện các bài báo, lưu bản gốc trên Google Drive và hiển thị toàn bộ bài để bạn tự lựa chọn.</p>
+      <div class="card">
+        <div class="upload-zone">
+          <div class="field-title" style="margin-top:0">CHỌN TÀI LIỆU BÁO IN</div>
+          <input id="imageFiles" type="file" accept="image/jpeg,image/png,application/pdf,.jpg,.jpeg,.png,.pdf" multiple>
+          <p class="hint">Tối đa 20 MB tổng dung lượng mỗi lượt. Hỗ trợ nhiều ảnh và PDF trong cùng lượt. Bản gốc được lưu trên Drive.</p>
+          <div id="selectedFiles"></div>
+        </div>
+        <div class="progress-track"><div class="progress-fill" id="uploadProgress"></div></div>
+        <div id="imageStatus" class="status" aria-live="polite"></div>
+        <div class="actions">
+          <button class="primary" id="uploadAnalyzeBtn" type="button" onclick="uploadAndAnalyzeImages()">TẢI LÊN VÀ NHẬN DIỆN BÀI BÁO</button>
+          <button class="secondary" type="button" onclick="loadImageArticles()">TẢI DANH SÁCH BÀI ĐÃ LƯU</button>
+        </div>
+      </div>
+      <div class="card" style="margin-top:12px">
+        <div style="display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap">
+          <div>
+            <div class="field-title" style="margin-top:0">DANH SÁCH BÀI BÁO ĐÃ NHẬN DIỆN</div>
+            <div class="small-note">Không tự động chọn bài. Bạn đánh dấu những bài muốn biên tập.</div>
+          </div>
+          <span class="info-chip" id="imageArticleCount">0 bài</span>
+        </div>
+        <div class="actions">
+          <button class="secondary" type="button" onclick="selectAllImageArticles(true)">CHỌN TẤT CẢ</button>
+          <button class="secondary" type="button" onclick="selectAllImageArticles(false)">BỎ CHỌN TẤT CẢ</button>
+        </div>
+        <div id="imageArticlesList"><div class="empty">Chưa có bài báo từ tài liệu ảnh/PDF.</div></div>
+        <button class="primary primary-full" id="summarizeImageBtn" type="button" onclick="summarizeImageArticles()">BIÊN TẬP CÁC BÀI ĐÃ CHỌN</button>
+      </div>
+      <div class="card" style="margin-top:12px">
+        <div class="field-title" style="margin-top:0">LỊCH SỬ TÀI LIỆU ĐÃ XỬ LÝ</div>
+        <div id="imageHistory" class="small-note">Đang chờ tải lịch sử...</div>
+      </div>
+    </section>
+
+    <section class="section">
+      <h2>04. TÙY CHỌN BIÊN TẬP</h2>
       <div class="card">
         <div class="field-title">PHONG CÁCH BẢN TIN</div>
         <select id="style">
@@ -138,7 +191,7 @@
     </section>
 
     <section class="section card result">
-      <h2>04. KẾT QUẢ BẢN TIN</h2>
+      <h2>05. KẾT QUẢ BẢN TIN</h2>
       <p class="section-desc">Người biên tập cần kiểm duyệt nội dung trước khi sử dụng.</p>
       <div class="field-title">TIÊU ĐỀ BẢN TIN</div>
       <input id="title" placeholder="AI sẽ tự động đặt tiêu đề phù hợp...">
@@ -375,6 +428,245 @@ function resetForm() {
   document.getElementById("processStatus").textContent = "";
   document.getElementById("copyStatus").textContent = "";
 }
+
+
+// ====== XỬ LÝ TÀI LIỆU ẢNH/PDF ======
+let imageArticlesCache = [];
+const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
+const IMAGE_CHUNK_BYTES = 240 * 1024; // base64 ~320 KB, an toàn với giới hạn request
+
+function formatBytes(bytes) {
+  if (bytes < 1024) return bytes + ' B';
+  if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+  return (bytes / (1024 * 1024)).toFixed(2) + ' MB';
+}
+
+function setImageStatus(message, type='') {
+  const el = document.getElementById('imageStatus');
+  el.className = 'status' + (type ? ' ' + type : '');
+  el.textContent = message;
+}
+
+function makeSafeId() {
+  if (window.crypto && crypto.randomUUID) return crypto.randomUUID().replace(/-/g, '');
+  return 'id' + Date.now().toString(36) + Math.random().toString(36).slice(2);
+}
+
+document.getElementById('imageFiles').addEventListener('change', function() {
+  const files = Array.from(this.files || []);
+  const holder = document.getElementById('selectedFiles');
+  holder.innerHTML = '';
+  const total = files.reduce((sum, file) => sum + file.size, 0);
+  files.forEach(file => {
+    const row = document.createElement('div');
+    row.className = 'file-row';
+    const name = document.createElement('span');
+    name.textContent = file.name;
+    const size = document.createElement('span');
+    size.textContent = formatBytes(file.size);
+    row.append(name, size);
+    holder.appendChild(row);
+  });
+  const summary = document.createElement('p');
+  summary.className = 'small-note';
+  summary.textContent = files.length + ' tệp · ' + formatBytes(total) + ' / 20 MB';
+  holder.appendChild(summary);
+  if (total > MAX_IMAGE_BYTES) setImageStatus('Tổng dung lượng vượt quá 20 MB. Hãy giảm số lượng hoặc dung lượng tệp.', 'error');
+  else setImageStatus(files.length ? 'Đã chọn tài liệu. Có thể bắt đầu tải lên.' : '');
+});
+
+async function fileChunkToBase64(blob) {
+  const buffer = await blob.arrayBuffer();
+  const bytes = new Uint8Array(buffer);
+  let binary = '';
+  const step = 0x8000;
+  for (let i = 0; i < bytes.length; i += step) {
+    binary += String.fromCharCode.apply(null, bytes.subarray(i, Math.min(i + step, bytes.length)));
+  }
+  return btoa(binary);
+}
+
+async function uploadAndAnalyzeImages() {
+  const button = document.getElementById('uploadAnalyzeBtn');
+  const files = Array.from(document.getElementById('imageFiles').files || []);
+  const totalBytes = files.reduce((sum, file) => sum + file.size, 0);
+  const allowed = ['image/jpeg', 'image/png', 'application/pdf'];
+  if (!files.length) return setImageStatus('Vui lòng chọn ít nhất một ảnh hoặc PDF.', 'error');
+  if (files.length > 20) return setImageStatus('Mỗi lượt chỉ hỗ trợ tối đa 20 tệp.', 'error');
+  if (totalBytes > MAX_IMAGE_BYTES) return setImageStatus('Tổng dung lượng vượt quá 20 MB.', 'error');
+  for (const file of files) {
+    const mime = file.type || ( /\.pdf$/i.test(file.name) ? 'application/pdf' : '');
+    if (!allowed.includes(mime)) return setImageStatus('Định dạng không được hỗ trợ: ' + file.name, 'error');
+  }
+
+  button.disabled = true;
+  button.textContent = 'ĐANG TẢI VÀ NHẬN DIỆN...';
+  const progress = document.getElementById('uploadProgress');
+  progress.style.width = '0%';
+  const sessionId = makeSafeId();
+  const descriptors = [];
+  let uploadedBytes = 0;
+
+  try {
+    for (let f = 0; f < files.length; f++) {
+      const file = files[f];
+      const mimeType = file.type || (/\.pdf$/i.test(file.name) ? 'application/pdf' : '');
+      const fileId = makeSafeId();
+      const totalChunks = Math.ceil(file.size / IMAGE_CHUNK_BYTES);
+      descriptors.push({fileId, name:file.name, mimeType, sizeBytes:file.size, totalChunks});
+      for (let chunkIndex = 0; chunkIndex < totalChunks; chunkIndex++) {
+        const start = chunkIndex * IMAGE_CHUNK_BYTES;
+        const chunk = file.slice(start, Math.min(start + IMAGE_CHUNK_BYTES, file.size));
+        const base64Data = await fileChunkToBase64(chunk);
+        await callAPI('uploadImageChunk', {sessionId, fileId, chunkIndex, totalChunks, base64Data});
+        uploadedBytes += chunk.size;
+        progress.style.width = Math.round(uploadedBytes / totalBytes * 100) + '%';
+        setImageStatus('Đang tải tệp ' + (f + 1) + '/' + files.length + ': ' + file.name + ' · ' + formatBytes(uploadedBytes) + '/' + formatBytes(totalBytes));
+      }
+    }
+
+    setImageStatus('Đã tải đủ tài liệu. AI đang đọc và tách bài báo; vui lòng không đóng trang...');
+    const result = await callAPI('analyzeImageDocuments', {sessionId, files:descriptors});
+    const docs = result.documents || [];
+    const articleTotal = docs.reduce((sum, doc) => sum + Number(doc.articleCount || 0), 0);
+    const warnings = docs.map(doc => doc.qualityNote ? doc.fileName + ': ' + doc.qualityNote : '').filter(Boolean);
+    setImageStatus('Hoàn tất nhận diện ' + docs.length + ' tài liệu, phát hiện ' + articleTotal + ' bài báo.' + (warnings.length ? ' Lưu ý chất lượng: ' + warnings.join(' | ') : ''), 'success');
+    await loadImageArticles();
+    await loadImageHistory();
+    document.getElementById('imageFiles').value = '';
+    document.getElementById('selectedFiles').innerHTML = '';
+  } catch (error) {
+    setImageStatus('Không hoàn tất xử lý: ' + error.message + '. Tài liệu đã tải lên có thể vẫn còn trong Drive; hãy kiểm tra lịch sử trước khi tải lại.', 'error');
+    console.error(error);
+    await loadImageHistory();
+  } finally {
+    button.disabled = false;
+    button.textContent = 'TẢI LÊN VÀ NHẬN DIỆN BÀI BÁO';
+  }
+}
+
+async function loadImageArticles() {
+  const list = document.getElementById('imageArticlesList');
+  list.innerHTML = '<div class="empty"><span class="loading"></span>Đang tải danh sách bài báo...</div>';
+  try {
+    const result = await callAPI('getImageArticles', {});
+    imageArticlesCache = Array.isArray(result.articles) ? result.articles : [];
+    renderImageArticles();
+  } catch (error) {
+    list.textContent = 'Không tải được danh sách: ' + error.message;
+  }
+}
+
+function renderImageArticles() {
+  const list = document.getElementById('imageArticlesList');
+  const selectedCount = imageArticlesCache.filter(a => a.selected).length;
+  document.getElementById('imageArticleCount').textContent = imageArticlesCache.length + ' bài · đã chọn ' + selectedCount;
+  list.innerHTML = '';
+  if (!imageArticlesCache.length) {
+    list.innerHTML = '<div class="empty">Chưa có bài báo từ tài liệu ảnh/PDF.</div>';
+    return;
+  }
+  imageArticlesCache.forEach(article => {
+    const card = document.createElement('div');
+    card.className = 'article-card';
+    const head = document.createElement('div');
+    head.className = 'article-head';
+    const checkbox = document.createElement('input');
+    checkbox.type = 'checkbox';
+    checkbox.checked = !!article.selected;
+    checkbox.setAttribute('aria-label', 'Chọn bài ' + article.title);
+    checkbox.addEventListener('change', async () => {
+      article.selected = checkbox.checked;
+      try {
+        await callAPI('setImageArticleSelection', {articleIds:imageArticlesCache.filter(a => a.selected).map(a => a.id)});
+        renderImageArticles();
+      } catch (error) {
+        article.selected = !checkbox.checked;
+        checkbox.checked = article.selected;
+        setImageStatus('Không lưu được lựa chọn: ' + error.message, 'error');
+      }
+    });
+    const body = document.createElement('div');
+    body.style.flex = '1';
+    const title = document.createElement('div');
+    title.className = 'article-title';
+    title.textContent = article.title || 'Chưa xác định tiêu đề';
+    const meta = document.createElement('div');
+    meta.className = 'article-meta';
+    meta.textContent = [article.fileName, article.source, article.publishedDate, article.category, article.page ? 'Trang ' + article.page : ''].filter(Boolean).join(' · ');
+    const excerpt = document.createElement('div');
+    excerpt.className = 'article-excerpt';
+    excerpt.textContent = article.excerpt || 'Không có trích đoạn.';
+    const details = document.createElement('details');
+    const summary = document.createElement('summary');
+    summary.textContent = 'Xem văn bản gốc đã nhận diện';
+    summary.style.cursor = 'pointer';
+    summary.style.fontSize = '12px';
+    summary.style.color = '#176b85';
+    const original = document.createElement('textarea');
+    original.className = 'article-original';
+    original.readOnly = true;
+    original.value = article.originalText || 'Không nhận diện được văn bản gốc.';
+    details.append(summary, original);
+    body.append(title, meta, excerpt, details);
+    head.append(checkbox, body);
+    card.appendChild(head);
+    list.appendChild(card);
+  });
+}
+
+async function selectAllImageArticles(value) {
+  imageArticlesCache.forEach(article => article.selected = value);
+  renderImageArticles();
+  try {
+    await callAPI('setImageArticleSelection', {articleIds:value ? imageArticlesCache.map(a => a.id) : []});
+  } catch (error) {
+    setImageStatus('Không lưu được lựa chọn: ' + error.message, 'error');
+    await loadImageArticles();
+  }
+}
+
+async function summarizeImageArticles() {
+  const selected = imageArticlesCache.filter(article => article.selected);
+  if (!selected.length) return setImageStatus('Bạn chưa chọn bài báo nào để biên tập.', 'error');
+  const button = document.getElementById('summarizeImageBtn');
+  button.disabled = true;
+  button.textContent = 'ĐANG BIÊN TẬP...';
+  try {
+    const articleIds = selected.map(article => article.id);
+    await callAPI('setImageArticleSelection', {articleIds});
+    const result = await callAPI('summarizeSelectedImageArticles', {articleIds, style:document.getElementById('style').value});
+    document.getElementById('title').value = result.title || '';
+    document.getElementById('content').value = result.content || '';
+    document.getElementById('articleCount').textContent = 'Đã chọn: ' + (result.articleCount || selected.length) + ' bài';
+    document.getElementById('usedCount').textContent = 'Đã sử dụng: ' + (result.articleCount || selected.length) + ' bài báo in';
+    document.getElementById('bulletinId').textContent = 'Mã bản tin: ' + (result.id || '—');
+    document.getElementById('resultInfo').style.display = 'flex';
+    renderSources(result.usedSources || []);
+    setImageStatus('Đã biên tập các bài bạn chọn. Hãy kiểm duyệt nội dung trước khi sử dụng.', 'success');
+    document.getElementById('title').scrollIntoView({behavior:'smooth', block:'center'});
+  } catch (error) {
+    setImageStatus('Lỗi biên tập: ' + error.message, 'error');
+  } finally {
+    button.disabled = false;
+    button.textContent = 'BIÊN TẬP CÁC BÀI ĐÃ CHỌN';
+  }
+}
+
+async function loadImageHistory() {
+  const target = document.getElementById('imageHistory');
+  try {
+    const result = await callAPI('getImageDocumentStatus', {});
+    target.textContent = 'Đã lưu ' + (result.documentCount || 0) + ' tài liệu và ' + (result.articleCount || 0) + ' bài báo trong hệ thống.';
+  } catch (error) {
+    target.textContent = 'Không tải được lịch sử: ' + error.message;
+  }
+}
+
+window.addEventListener('load', () => {
+  loadImageHistory();
+});
+
 </script>
 
 <script>
