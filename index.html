@@ -55,8 +55,30 @@
     @keyframes spin{to{transform:rotate(360deg)}}
     @media(max-width:600px){body{padding:8px}header{padding:20px}header h1{font-size:22px}main{padding:14px}.card{padding:14px}.choice{gap:13px;flex-direction:column}.actions button{width:100%}}
   </style>
+
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" type="image/png" sizes="192x192" href="./assets/icon-192.png">
+  <link rel="apple-touch-icon" href="./assets/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+
 </head>
 <body>
+
+  <section id="pwaInstallPanel" aria-label="Cài đặt ứng dụng"
+    style="display:none;margin:12px auto;padding:12px 16px;max-width:1100px;border:1px solid #c9d9e4;border-radius:12px;background:#eef5f8;color:#123b58;box-sizing:border-box;">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+      <div>
+        <strong style="display:block;">Cài đặt NGÔI SAO XANH NEWS</strong>
+        <span id="pwaInstallHelp" style="font-size:13px;">Đưa ứng dụng ra màn hình điện thoại để sử dụng thuận tiện hơn.</span>
+      </div>
+      <button id="pwaInstallButton" type="button"
+        style="border:0;border-radius:8px;padding:10px 16px;background:#123b58;color:#fff;font-weight:700;cursor:pointer;">
+        CÀI ĐẶT ỨNG DỤNG
+      </button>
+    </div>
+  </section>
+
 <div class="container">
   <header>
     <h1>NGÔI SAO XANH NEWS</h1>
@@ -354,6 +376,60 @@ function resetForm() {
   document.getElementById("copyStatus").textContent = "";
 }
 </script>
+
+<script>
+(() => {
+  const panel = document.getElementById('pwaInstallPanel');
+  const installButton = document.getElementById('pwaInstallButton');
+  const help = document.getElementById('pwaInstallHelp');
+  let deferredPrompt = null;
+
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('./service-worker.js')
+        .catch(err => console.warn('Không đăng ký được service worker:', err));
+    });
+  }
+
+  const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+
+  if (isStandalone) {
+    panel.style.display = 'none';
+    return;
+  }
+
+  if (isIOS) {
+    panel.style.display = 'block';
+    help.textContent = 'Trên iPhone/iPad: mở bằng Safari → Chia sẻ → Thêm vào MH chính.';
+    installButton.textContent = 'XEM HƯỚNG DẪN';
+    installButton.addEventListener('click', () => {
+      alert('Mở trang này bằng Safari, nhấn nút Chia sẻ, chọn “Thêm vào Màn hình chính”, sau đó nhấn “Thêm”.');
+    });
+  }
+
+  window.addEventListener('beforeinstallprompt', (event) => {
+    event.preventDefault();
+    deferredPrompt = event;
+    panel.style.display = 'block';
+    help.textContent = 'Cài ứng dụng trực tiếp lên điện thoại hoặc máy tính.';
+    installButton.textContent = 'CÀI ĐẶT ỨNG DỤNG';
+  });
+
+  installButton.addEventListener('click', async () => {
+    if (!deferredPrompt) return;
+    deferredPrompt.prompt();
+    await deferredPrompt.userChoice;
+    deferredPrompt = null;
+    panel.style.display = 'none';
+  });
+
+  window.addEventListener('appinstalled', () => {
+    panel.style.display = 'none';
+    deferredPrompt = null;
+  });
+})();
+</script>
+
 </body>
 </html>
-
