@@ -226,23 +226,23 @@
 
     <section class="section">
       <h2>06. PHÒNG THU ÂM AI</h2>
-      <p class="section-desc">Lấy trực tiếp nội dung ở mục 05, gửi sang CIT Voice Studio trên máy tính để tạo file MP3.</p>
+      <p class="section-desc">Phòng thu độc lập: nhập hoặc dán văn bản ngay tại đây, chọn giọng đọc và tạo MP3 trên điện thoại. Máy tính chạy CIT Voice Studio để xử lý ở phía sau.</p>
       <div class="studio-panel">
+        <div class="field-title">NỘI DUNG CẦN ĐỌC</div>
+        <textarea id="citText" style="min-height:220px" placeholder="Nhập hoặc dán nội dung cần chuyển thành giọng nói ngay trên điện thoại..."></textarea>
         <div class="studio-grid">
-          <div><div class="field-title" style="margin-top:0">ĐỊA CHỈ CIT VOICE STUDIO</div><input id="citEndpoint" type="url" value="https://alaska-sport-pool-surfing.trycloudflare.com" placeholder="https://....trycloudflare.com"></div>
-          <div><div class="field-title" style="margin-top:0">API KEY CIT</div><input id="citApiKey" type="password" autocomplete="off" placeholder="Dán API Key đã tạo trong CIT"></div>
           <div><div class="field-title">GIỌNG ĐỌC</div><select id="citVoice"><option>Minh Đức</option></select></div>
           <div><div class="field-title">TỐC ĐỘ ĐỌC</div><select id="citSpeed"><option value="0.85">0,85× – Chậm</option><option value="0.9">0,9×</option><option value="1" selected>1,0× – Bình thường</option><option value="1.05">1,05×</option><option value="1.1">1,1×</option><option value="1.2">1,2× – Nhanh</option></select></div>
         </div>
-        <div class="hint">Địa chỉ đường hầm có thể đổi khi khởi động lại cloudflared. API Key chỉ nhập trên thiết bị của đồng chí; không gửi cho tôi.</div>
+        <div class="hint">Kết nối CIT thông qua máy chủ trung gian bảo mật; địa chỉ đường hầm và API Key được lưu tại Cloudflare Worker, không lưu trên điện thoại.</div>
         <div class="studio-actions">
           <button class="secondary" type="button" id="citConnectBtn" onclick="citConnect()">KIỂM TRA KẾT NỐI / TẢI GIỌNG</button>
           <button class="primary" type="button" id="citGenerateBtn" onclick="citGenerate()">TẠO FILE MP3</button>
         </div>
-        <div id="citStatus" class="status" aria-live="polite">Nhập API Key CIT rồi nhấn “Kiểm tra kết nối / Tải giọng”.</div>
+        <div id="citStatus" class="status" aria-live="polite">Nhấn “Kiểm tra kết nối / Tải giọng” để kiểm tra máy chủ CIT.</div>
         <audio id="citAudio" controls style="display:none"></audio>
         <div class="studio-actions"><button class="secondary" type="button" id="citDownloadBtn" disabled onclick="citDownload()">TẢI MP3</button></div>
-        <div class="small-note">Nội dung sử dụng đúng văn bản hiện có trong mục 05; không tự ý thêm hoặc lược bỏ câu chữ.</div>
+        <div class="small-note">Nội dung trong ô trên được gửi trực tiếp đến CIT để tạo âm thanh. Mục 05 không còn là nguồn bắt buộc; đồng chí có thể tự nhập, dán hoặc biên tập văn bản tại đây.</div>
       </div>
     </section>
   </main>
@@ -703,54 +703,44 @@ window.addEventListener('load', () => {
 });
 
 
-// ===== PHÒNG THU ÂM AI: CIT Voice Studio =====
+// ===== PHÒNG THU ÂM AI: CIT Voice Studio qua Worker trung gian =====
 let citAudioBlob = null;
 let citAudioUrl = null;
-function citBase(){ return document.getElementById('citEndpoint').value.trim().replace(/\/+$/, ''); }
-function citHeaders(){ return {'X-API-Key':document.getElementById('citApiKey').value.trim()}; }
+const CIT_PROXY_URL = API_URL;
 function citStatus(message,type=''){ const el=document.getElementById('citStatus'); el.className='status'+(type?' '+type:''); el.textContent=message; }
-function citSaveSettings(){ try{localStorage.setItem('cit_endpoint',citBase()); localStorage.setItem('cit_api_key',document.getElementById('citApiKey').value.trim());}catch(e){} }
-function citLoadSettings(){ try{const ep=localStorage.getItem('cit_endpoint');const key=localStorage.getItem('cit_api_key');if(ep)document.getElementById('citEndpoint').value=ep;if(key)document.getElementById('citApiKey').value=key;}catch(e){} }
+async function citProxy(action, params={}){
+ const r=await fetch(CIT_PROXY_URL,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,params})});
+ if(!r.ok){let msg='HTTP '+r.status;try{const j=await r.json();msg=j.message||msg;}catch(e){}throw new Error(msg);}
+ return r;
+}
 async function citConnect(){
- const btn=document.getElementById('citConnectBtn'); const base=citBase(); const key=document.getElementById('citApiKey').value.trim();
- if(!/^https:\/\//i.test(base)) return citStatus('Địa chỉ CIT phải bắt đầu bằng https://','error');
- if(!key) return citStatus('Đồng chí nhập API Key CIT vào ô phía trên.','error');
- btn.disabled=true; citStatus('Đang kiểm tra CIT và tải danh sách giọng đọc...');
+ const btn=document.getElementById('citConnectBtn');btn.disabled=true;citStatus('Đang kết nối máy chủ CIT qua cổng trung gian...');
  try{
-   const h=await fetch(base+'/health',{headers:citHeaders()}); if(!h.ok) throw new Error('Kiểm tra /health thất bại (HTTP '+h.status+'). Kiểm tra API Key.');
-   const health=await h.json(); if(health.status && health.status!=='ok') throw new Error('CIT chưa sẵn sàng: '+health.status);
-   const v=await fetch(base+'/voices',{headers:citHeaders()}); if(!v.ok) throw new Error('Không tải được danh sách giọng (HTTP '+v.status+').');
-   const data=await v.json(); let voices=Array.isArray(data)?data:(data.voices||data.data||data.items||[]);
-   const sel=document.getElementById('citVoice'); sel.innerHTML='';
+   const r=await citProxy('citGetVoices');const data=await r.json();
+   if(!data.success)throw new Error(data.message||'Không tải được danh sách giọng.');
+   const voices=data.data?.voices||[];const sel=document.getElementById('citVoice');sel.innerHTML='';
    voices.forEach(item=>{const name=typeof item==='string'?item:(item.voice_id||item.id||item.name||item.voice);if(!name)return;const o=document.createElement('option');o.value=name;o.textContent=name;sel.appendChild(o);});
    if(!voices.length){const o=document.createElement('option');o.value='Minh Đức';o.textContent='Minh Đức';sel.appendChild(o);}
    const md=Array.from(sel.options).find(o=>o.value==='Minh Đức');if(md)sel.value='Minh Đức';
-   citSaveSettings(); citStatus('Đã kết nối CIT thành công. '+(voices.length?'Đã tải '+voices.length+' giọng đọc.':'Sẵn sàng dùng giọng Minh Đức.'),'success');
- }catch(e){
-   const m=(e instanceof TypeError)?'Trình duyệt không cho phép PWA gọi API CIT (có thể do CORS). Tôi sẽ xử lý cấu hình kết nối ở bước tiếp theo; không phải đồng chí thao tác sai.':e.message;
-   citStatus(m,'error');
- }finally{btn.disabled=false;}
+   citStatus('Đã kết nối CIT thành công. Đã tải '+voices.length+' giọng đọc.','success');
+ }catch(e){citStatus('Chưa kết nối được CIT: '+e.message,'error');}
+ finally{btn.disabled=false;}
 }
 async function citGenerate(){
- const title=document.getElementById('title').value.trim(); const content=document.getElementById('content').value.trim();
- if(!content) return citStatus('Mục 05 chưa có nội dung bản tin để đọc.','error');
- if(!document.getElementById('citApiKey').value.trim()) return citStatus('Đồng chí nhập API Key CIT trước.','error');
- const btn=document.getElementById('citGenerateBtn');btn.disabled=true;citStatus('Đang gửi bản tin sang CIT để tạo MP3...');
+ const content=document.getElementById('citText').value.trim();
+ if(!content)return citStatus('Vui lòng nhập hoặc dán nội dung cần đọc vào ô văn bản.','error');
+ const btn=document.getElementById('citGenerateBtn');btn.disabled=true;citStatus('Đang gửi bản tin qua máy chủ trung gian để CIT tạo MP3...');
  try{
-   citSaveSettings();
-   const response=await fetch(citBase()+'/api/tts/generate',{method:'POST',headers:{...citHeaders(),'Content-Type':'application/json'},body:JSON.stringify({text:(title?title+'\n\n':'')+content,voice_id:document.getElementById('citVoice').value||'Minh Đức',speed:Number(document.getElementById('citSpeed').value),format:'mp3'})});
-   if(!response.ok){let msg='HTTP '+response.status;try{const j=await response.json();msg=j.detail||j.message||msg;}catch(e){}throw new Error(msg);}
-   citAudioBlob=await response.blob();if(!citAudioBlob.size)throw new Error('CIT trả về tệp âm thanh rỗng.');
+   const r=await citProxy('citGenerate',{text:content,voice_id:document.getElementById('citVoice').value||'Minh Đức',speed:Number(document.getElementById('citSpeed').value),format:'mp3'});
+   if(!r.ok)throw new Error('CIT không tạo được MP3 (HTTP '+r.status+').');
+   citAudioBlob=await r.blob();if(!citAudioBlob.size)throw new Error('CIT trả về tệp âm thanh rỗng.');
    if(citAudioUrl)URL.revokeObjectURL(citAudioUrl);citAudioUrl=URL.createObjectURL(citAudioBlob);
    const audio=document.getElementById('citAudio');audio.src=citAudioUrl;audio.style.display='block';document.getElementById('citDownloadBtn').disabled=false;
    citStatus('Đã tạo MP3 thành công. Có thể nghe thử hoặc tải tệp về.','success');
- }catch(e){const m=(e instanceof TypeError)?'Không gọi được API CIT từ trình duyệt (có thể do CORS). Cần xử lý quyền truy cập API; không cần nhập lại đường link lúc này.':e.message;citStatus('Chưa tạo được MP3: '+m,'error');}
+ }catch(e){citStatus('Chưa tạo được MP3: '+e.message,'error');}
  finally{btn.disabled=false;}
 }
 function citDownload(){if(!citAudioBlob)return;const a=document.createElement('a');a.href=citAudioUrl;a.download='NGOI_SAO_XANH_NEWS_'+new Date().toISOString().slice(0,10)+'.mp3';document.body.appendChild(a);a.click();a.remove();}
-document.getElementById('citEndpoint').addEventListener('change',citSaveSettings);
-document.getElementById('citApiKey').addEventListener('change',citSaveSettings);
-window.addEventListener('load',citLoadSettings);
 
 </script>
 
