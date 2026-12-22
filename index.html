@@ -263,18 +263,43 @@
 const API_URL = "https://ngoi-sao-xanh-news-api.donbienphong344.workers.dev";
 
 async function callAPI(action, params = {}) {
-  const response = await fetch(API_URL, {
-    method: "POST",
-    headers: {"Content-Type": "application/json"},
-    body: JSON.stringify({action, params})
-  });
+  // Thời hạn phía giao diện dài hơn giới hạn tương ứng ở Cloudflare Worker.
+  const timeoutMs = action === "getSystemStatus" ? 20000
+    : action === "collectPrintNews" ? 100000
+    : 55000;
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
 
-  const result = await response.json();
+  try {
+    const response = await fetch(API_URL, {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({action, params}),
+      signal: controller.signal
+    });
 
-  if (!response.ok || !result || result.success !== true) {
-    throw new Error(result && result.message ? result.message : "Máy chủ trả về lỗi.");
+    let result;
+    try {
+      result = await response.json();
+    } catch (_) {
+      throw new Error("Máy chủ trả về dữ liệu không hợp lệ (HTTP " + response.status + ").");
+    }
+
+    if (!response.ok || !result || result.success !== true) {
+      throw new Error(result && result.message ? result.message : "Máy chủ trả về lỗi HTTP " + response.status + ".");
+    }
+    return result.data;
+  } catch (error) {
+    if (error && error.name === "AbortError") {
+      throw new Error("Quá thời gian chờ " + Math.round(timeoutMs / 1000) + " giây. Máy chủ chưa phản hồi; hãy thử lại sau.");
+    }
+    if (error instanceof TypeError) {
+      throw new Error("Không kết nối được máy chủ API. Kiểm tra mạng hoặc cấu hình máy chủ.");
+    }
+    throw error;
+  } finally {
+    clearTimeout(timeoutId);
   }
-  return result.data;
 }
 
 function setConnection(ok, message) {
@@ -283,12 +308,13 @@ function setConnection(ok, message) {
 }
 
 async function checkConnection() {
+  setConnection(false, "Đang kiểm tra kết nối...");
   try {
     await callAPI("getSystemStatus");
-    setConnection(true, "Đã kết nối máy chủ");
+    setConnection(true, "Đã kết nối API");
   } catch (error) {
-    setConnection(false, "Chưa kết nối được hệ thống");
-    console.error(error);
+    setConnection(false, "Lỗi kết nối: " + error.message);
+    console.error("Kiểm tra kết nối NGÔI SAO XANH NEWS:", error);
   }
 }
 
@@ -618,4 +644,322 @@ async function uploadAndAnalyzeImages() {
     const result = await callAPI('analyzeImageDocuments', {sessionId, files:descriptors});
     const docs = result.documents || [];
     const articleTotal = docs.reduce((sum, doc) => sum + Number(doc.articleCount || 0), 0);
-    const warnings = docs
+    const warnings = docs.map(doc => doc.qualityNote ? doc.fileName + ': ' + doc.qualityNote : '').filter(Boolean);
+    setImageStatus('Hoàn tất nhận diện ' + docs.length + ' tài liệu, phát hiện ' + articleTotal + ' bài báo.' + (warnings.length ? ' Lưu ý chất lượng: ' + warnings.join(' | ') : ''), 'success');
+    await loadImageArticles();
+    await loadImageHistory();
+    document.getElementById('imageFiles').value = '';
+    document.getElementById('selectedFiles').innerHTML = '';
+  } catch (error) {
+    setImageStatus('Không hoàn tất xử lý: ' + error.message + '. Tài liệu đã tải lên có thể vẫn còn trong Drive; hãy kiểm tra lịch sử trước khi tải lại.', 'error');
+    console.error(error);
+    await loadImageHistory();
+  } finally {
+    button.disabled = false;
+    button.textContent = 'TẢI LÊN VÀ NHẬN DIỆN BÀI BÁO';
+  }
+}
+
+async function loadImageArticles() {
+  const list = document.getElementById('imageArticlesList');
+  list.innerHTML = '<div class="empty"><span class="loading"></span>Đang tải danh sách bài báo...</div>';
+  try {
+    const result = await callAPI('getImageArticles', {});
+    imageArticlesCache = Array.isArray(result.articles) ? result.articles : [];
+    renderImageArticles();
+  } catch (error) {
+    list.textContent = 'Không tải được danh sách: ' + error.message;
+  }
+}
+
+function renderImageArticles() {
+  const list = document.getElementById('imageArticlesList');
+  const selectedCount = imageArticlesCache.filter(a => a.selected).length;
+  document.getElementById('imageArticleCount').textContent = imageArticlesCache.length + ' bài · đã chọn ' + selectedCount;
+  list.innerHTML = '';
+  if (!imageArticlesCache.length) {
+    list.innerHTML = '<div class="empty">Chưa có bài báo từ tài liệu ảnh/PDF.</div>';
+    return;
+  }
+  imageArticlesCache.forEach(article => {
+    const card = document.createElement('div');
+    card.className = 'article-card';
+    const head = document.createElement('div');
+    head.className = 'article-head';
+    const checkbox = document.createElement('input');
+    checkbox.type = 'checkbox';
+    checkbox.checked = !!article.selected;
+    checkbox.setAttribute('aria-label', 'Chọn bài ' + article.title);
+    checkbox.addEventListener('change', async () => {
+      article.selected = checkbox.checked;
+      try {
+        await callAPI('setImageArticleSelection', {articleIds:imageArticlesCache.filter(a => a.selected).map(a => a.id)});
+        renderImageArticles();
+      } catch (error) {
+        article.selected = !checkbox.checked;
+        checkbox.checked = article.selected;
+        setImageStatus('Không lưu được lựa chọn: ' + error.message, 'error');
+      }
+    });
+    const body = document.createElement('div');
+    body.style.flex = '1';
+    const title = document.createElement('div');
+    title.className = 'article-title';
+    title.textContent = article.title || 'Chưa xác định tiêu đề';
+    const meta = document.createElement('div');
+    meta.className = 'article-meta';
+    meta.textContent = [article.fileName, article.source, article.publishedDate, article.category, article.page ? 'Trang ' + article.page : ''].filter(Boolean).join(' · ');
+    const excerpt = document.createElement('div');
+    excerpt.className = 'article-excerpt';
+    excerpt.textContent = article.excerpt || 'Không có trích đoạn.';
+    const details = document.createElement('details');
+    const summary = document.createElement('summary');
+    summary.textContent = 'Xem văn bản gốc đã nhận diện';
+    summary.style.cursor = 'pointer';
+    summary.style.fontSize = '12px';
+    summary.style.color = '#176b85';
+    const original = document.createElement('textarea');
+    original.className = 'article-original';
+    original.readOnly = true;
+    original.value = article.originalText || 'Không nhận diện được văn bản gốc.';
+    details.append(summary, original);
+    body.append(title, meta, excerpt, details);
+    head.append(checkbox, body);
+    card.appendChild(head);
+    list.appendChild(card);
+  });
+}
+
+async function selectAllImageArticles(value) {
+  imageArticlesCache.forEach(article => article.selected = value);
+  renderImageArticles();
+  try {
+    await callAPI('setImageArticleSelection', {articleIds:value ? imageArticlesCache.map(a => a.id) : []});
+  } catch (error) {
+    setImageStatus('Không lưu được lựa chọn: ' + error.message, 'error');
+    await loadImageArticles();
+  }
+}
+
+async function summarizeImageArticles() {
+  const selected = imageArticlesCache.filter(article => article.selected);
+  if (!selected.length) return setImageStatus('Bạn chưa chọn bài báo nào để biên tập.', 'error');
+  const button = document.getElementById('summarizeImageBtn');
+  button.disabled = true;
+  button.textContent = 'ĐANG BIÊN TẬP...';
+  try {
+    const articleIds = selected.map(article => article.id);
+    await callAPI('setImageArticleSelection', {articleIds});
+    const result = await callAPI('summarizeSelectedImageArticles', {articleIds, style:document.getElementById('style').value});
+    document.getElementById('title').value = result.title || '';
+    document.getElementById('content').value = result.content || '';
+    document.getElementById('articleCount').textContent = 'Đã chọn: ' + (result.articleCount || selected.length) + ' bài';
+    document.getElementById('usedCount').textContent = 'Đã sử dụng: ' + (result.articleCount || selected.length) + ' bài báo in';
+    document.getElementById('bulletinId').textContent = 'Mã bản tin: ' + (result.id || '—');
+    document.getElementById('resultInfo').style.display = 'flex';
+    renderSources(result.usedSources || []);
+    setImageStatus('Đã biên tập các bài bạn chọn. Hãy kiểm duyệt nội dung trước khi sử dụng.', 'success');
+    document.getElementById('title').scrollIntoView({behavior:'smooth', block:'center'});
+  } catch (error) {
+    setImageStatus('Lỗi biên tập: ' + error.message, 'error');
+  } finally {
+    button.disabled = false;
+    button.textContent = 'BIÊN TẬP CÁC BÀI ĐÃ CHỌN';
+  }
+}
+
+async function loadImageHistory() {
+  const target = document.getElementById('imageHistory');
+  try {
+    const result = await callAPI('getImageDocumentStatus', {});
+    target.textContent = 'Đã lưu ' + (result.documentCount || 0) + ' tài liệu và ' + (result.articleCount || 0) + ' bài báo trong hệ thống.';
+  } catch (error) {
+    target.textContent = 'Không tải được lịch sử: ' + error.message;
+  }
+}
+
+window.addEventListener('load', () => {
+  loadImageHistory();
+});
+
+
+// ===== PHÒNG THU ÂM AI: CIT Voice Studio qua Worker trung gian =====
+let citAudioBlob = null;
+let citAudioUrl = null;
+const CIT_PROXY_URL = API_URL;
+function citStatus(message,type=''){ const el=document.getElementById('citStatus'); el.className='status'+(type?' '+type:''); el.textContent=message; }
+async function citProxy(action, params={}){
+ const r=await fetch(CIT_PROXY_URL,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,params})});
+ if(!r.ok){let msg='HTTP '+r.status;try{const j=await r.json();msg=j.message||msg;}catch(e){}throw new Error(msg);}
+ return r;
+}
+async function citConnect(){
+ const btn=document.getElementById('citConnectBtn');btn.disabled=true;citStatus('Đang kết nối máy chủ CIT qua cổng trung gian...');
+ try{
+   const r=await citProxy('citGetVoices');const data=await r.json();
+   if(!data.success)throw new Error(data.message||'Không tải được danh sách giọng.');
+   const voices=data.data?.voices||[];const sel=document.getElementById('citVoice');sel.innerHTML='';
+   voices.forEach(item=>{const name=typeof item==='string'?item:(item.voice_id||item.id||item.name||item.voice);if(!name)return;const o=document.createElement('option');o.value=name;o.textContent=name;sel.appendChild(o);});
+   if(!voices.length){const o=document.createElement('option');o.value='Minh Đức';o.textContent='Minh Đức';sel.appendChild(o);}
+   const md=Array.from(sel.options).find(o=>o.value==='Minh Đức');if(md)sel.value='Minh Đức';
+   citStatus('Đã kết nối CIT thành công. Đã tải '+voices.length+' giọng đọc.','success');
+ }catch(e){citStatus('Chưa kết nối được CIT: '+e.message,'error');}
+ finally{btn.disabled=false;}
+}
+async function citGenerate(){
+ const content=document.getElementById('citText').value.trim();
+ if(!content)return citStatus('Vui lòng nhập hoặc dán nội dung cần đọc vào ô văn bản.','error');
+ const btn=document.getElementById('citGenerateBtn');btn.disabled=true;citStatus('Đang gửi bản tin qua máy chủ trung gian để CIT tạo MP3...');
+ try{
+   const r=await citProxy('citGenerate',{text:content,voice_id:document.getElementById('citVoice').value||'Minh Đức',speed:Number(document.getElementById('citSpeed').value),format:'mp3'});
+   if(!r.ok)throw new Error('CIT không tạo được MP3 (HTTP '+r.status+').');
+   citAudioBlob=await r.blob();if(!citAudioBlob.size)throw new Error('CIT trả về tệp âm thanh rỗng.');
+   if(citAudioUrl)URL.revokeObjectURL(citAudioUrl);citAudioUrl=URL.createObjectURL(citAudioBlob);
+   const audio=document.getElementById('citAudio');audio.src=citAudioUrl;audio.style.display='block';document.getElementById('citDownloadBtn').disabled=false;
+   citStatus('Đã tạo MP3 thành công. Có thể nghe thử hoặc tải tệp về.','success');
+ }catch(e){citStatus('Chưa tạo được MP3: '+e.message,'error');}
+ finally{btn.disabled=false;}
+}
+function citDownload(){if(!citAudioBlob)return;const a=document.createElement('a');a.href=citAudioUrl;a.download='NGOI_SAO_XANH_NEWS_'+new Date().toISOString().slice(0,10)+'.mp3';document.body.appendChild(a);a.click();a.remove();}
+
+</script>
+
+<script>
+(() => {
+  const panel = document.getElementById('pwaInstallPanel');
+  const installButton = document.getElementById('pwaInstallButton');
+  const help = document.getElementById('pwaInstallHelp');
+  let deferredPrompt = null;
+
+  const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+
+  if (isStandalone) {
+    panel.style.display = 'none';
+    return;
+  }
+
+  if (isIOS) {
+    panel.style.display = 'block';
+    help.textContent = 'Trên iPhone/iPad: mở bằng Safari → Chia sẻ → Thêm vào MH chính.';
+    installButton.textContent = 'XEM HƯỚNG DẪN';
+    installButton.addEventListener('click', () => {
+      alert('Mở trang này bằng Safari, nhấn nút Chia sẻ, chọn “Thêm vào Màn hình chính”, sau đó nhấn “Thêm”.');
+    });
+  }
+
+  window.addEventListener('beforeinstallprompt', (event) => {
+    event.preventDefault();
+    deferredPrompt = event;
+    panel.style.display = 'block';
+    help.textContent = 'Cài ứng dụng trực tiếp lên điện thoại hoặc máy tính.';
+    installButton.textContent = 'CÀI ĐẶT ỨNG DỤNG';
+  });
+
+  installButton.addEventListener('click', async () => {
+    if (!deferredPrompt) return;
+    deferredPrompt.prompt();
+    await deferredPrompt.userChoice;
+    deferredPrompt = null;
+    panel.style.display = 'none';
+  });
+
+  window.addEventListener('appinstalled', () => {
+    panel.style.display = 'none';
+    deferredPrompt = null;
+  });
+})();
+</script>
+
+<div id="appUpdateNotice" role="status" aria-live="polite">
+  <p><strong>CÓ PHIÊN BẢN MỚI</strong><br>NGÔI SAO XANH NEWS đã sẵn sàng cập nhật.</p>
+  <button id="appUpdateButton" type="button">CẬP NHẬT NGAY</button>
+</div>
+
+<script>
+(() => {
+  if (!('serviceWorker' in navigator) || !/^https?:$/.test(location.protocol)) return;
+
+  const notice = document.getElementById('appUpdateNotice');
+  const updateButton = document.getElementById('appUpdateButton');
+  let registration = null;
+  let refreshing = false;
+
+  function showUpdateNotice() {
+    notice.classList.add('show');
+  }
+
+  function watchRegistration(reg) {
+    registration = reg;
+
+    if (reg.waiting && navigator.serviceWorker.controller) {
+      showUpdateNotice();
+    }
+
+    reg.addEventListener('updatefound', () => {
+      const installing = reg.installing;
+      if (!installing) return;
+
+      installing.addEventListener('statechange', () => {
+        if (
+          installing.state === 'installed' &&
+          navigator.serviceWorker.controller
+        ) {
+          showUpdateNotice();
+        }
+      });
+    });
+  }
+
+  window.addEventListener('load', async () => {
+    try {
+      const reg = await navigator.serviceWorker.register(
+        './service-worker.js',
+        {updateViaCache:'none'}
+      );
+
+      watchRegistration(reg);
+
+      // Kiểm tra phiên bản mới từ máy chủ khi mở ứng dụng.
+      await reg.update().catch(() => {});
+    } catch (error) {
+      console.warn('Không thể kiểm tra phiên bản ứng dụng:', error);
+    }
+  });
+
+  // Kiểm tra lại khi người dùng quay lại ứng dụng hoặc có kết nối mạng.
+  window.addEventListener('focus', () => {
+    if (registration) registration.update().catch(() => {});
+  });
+
+  window.addEventListener('online', () => {
+    if (registration) registration.update().catch(() => {});
+  });
+
+  // Người dùng chủ động đồng ý cập nhật.
+  updateButton.addEventListener('click', () => {
+    if (!registration || !registration.waiting) {
+      notice.classList.remove('show');
+      if (registration) registration.update().catch(() => {});
+      return;
+    }
+
+    updateButton.disabled = true;
+    updateButton.textContent = 'ĐANG CẬP NHẬT...';
+
+    registration.waiting.postMessage({
+      type:'SKIP_WAITING'
+    });
+  });
+
+  // Tải lại trang khi Service Worker mới đã tiếp quản.
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (refreshing) return;
+    refreshing = true;
+    window.location.reload();
+  });
+})();
+</script>
+
+</body>
+</html>
