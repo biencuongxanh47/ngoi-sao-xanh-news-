@@ -153,10 +153,19 @@
 
     <section class="section">
       <h2>03. SỐ HÓA BÁO IN – ẢNH VÀ PDF</h2>
-      <p class="section-desc">Tải ảnh JPG/PNG hoặc PDF scan. Hệ thống nhận diện các bài báo, lưu bản gốc trên Google Drive và hiển thị toàn bộ bài để bạn tự lựa chọn.</p>
+      <p class="section-desc">Đọc báo in từ đường link công khai hoặc tải ảnh JPG/PNG, PDF từ thiết bị. Hệ thống nhận diện các bài báo, lưu bản gốc trên Google Drive và hiển thị toàn bộ bài để bạn tự lựa chọn.</p>
       <div class="card">
+        <div class="field-title" style="margin-top:0">ĐỌC BÁO IN TỪ ĐƯỜNG LINK</div>
+        <input id="printNewsUrl" type="url" inputmode="url" placeholder="Dán đường link số báo in (trang báo hoặc PDF)" style="width:100%;box-sizing:border-box;padding:12px;border:1px solid #cbd5e1;border-radius:8px;font:inherit">
+        <p class="hint">Dán link trang số báo hoặc link PDF công khai. Hệ thống sẽ tìm tệp PDF, đưa vào quy trình nhận diện hiện có và lưu các bài để bạn lựa chọn.</p>
+        <div class="actions">
+          <button class="primary" id="readPrintUrlBtn" type="button" onclick="readPrintNewsFromUrl()">ĐỌC BÁO IN TỪ LINK</button>
+        </div>
+        <div id="printUrlStatus" class="status" aria-live="polite"></div>
+      </div>
+      <div class="card" style="margin-top:12px">
         <div class="upload-zone">
-          <div class="field-title" style="margin-top:0">CHỌN TÀI LIỆU BÁO IN</div>
+          <div class="field-title" style="margin-top:0">HOẶC TẢI ẢNH / PDF TỪ THIẾT BỊ</div>
           <input id="imageFiles" type="file" accept="image/jpeg,image/png,application/pdf,.jpg,.jpeg,.png,.pdf" multiple>
           <p class="hint">Tối đa 20 MB tổng dung lượng mỗi lượt. Hỗ trợ nhiều ảnh và PDF trong cùng lượt. Bản gốc được lưu trên Drive.</p>
           <div id="selectedFiles"></div>
@@ -599,6 +608,31 @@ async function fileChunkToBase64(blob) {
     binary += String.fromCharCode.apply(null, bytes.subarray(i, Math.min(i + step, bytes.length)));
   }
   return btoa(binary);
+}
+
+async function readPrintNewsFromUrl() {
+  const input = document.getElementById('printNewsUrl');
+  const button = document.getElementById('readPrintUrlBtn');
+  const status = document.getElementById('printUrlStatus');
+  const url = String(input.value || '').trim();
+  if (!url) { status.className = 'status error'; status.textContent = 'Vui lòng dán đường link số báo in.'; return; }
+  if (!/^https?:\/\//i.test(url)) { status.className = 'status error'; status.textContent = 'Đường link phải bắt đầu bằng http:// hoặc https://.'; return; }
+  button.disabled = true; button.textContent = 'ĐANG TẢI VÀ ĐỌC SỐ BÁO...';
+  status.className = 'status'; status.textContent = 'Đang truy cập đường link, tìm PDF và chuyển tài liệu vào quy trình nhận diện báo in...';
+  try {
+    const result = await callAPI('analyzePrintNewsUrl', {url});
+    const docs = result.documents || [];
+    const articleTotal = docs.reduce((sum, doc) => sum + Number(doc.articleCount || 0), 0);
+    status.className = 'status success';
+    status.textContent = 'Đã đọc tài liệu ' + (result.fileName || '') + ': nhận diện ' + articleTotal + ' bài báo. ' + (result.sourceUrl || '');
+    await loadImageArticles();
+    await loadImageHistory();
+  } catch (error) {
+    status.className = 'status error';
+    status.textContent = 'Chưa đọc được từ đường link: ' + error.message + ' Nếu trang không cung cấp PDF công khai, hãy tải PDF/ảnh về máy rồi dùng chức năng tải tệp bên dưới.';
+  } finally {
+    button.disabled = false; button.textContent = 'ĐỌC BÁO IN TỪ LINK';
+  }
 }
 
 async function uploadAndAnalyzeImages() {
