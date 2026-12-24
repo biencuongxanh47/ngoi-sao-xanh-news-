@@ -274,7 +274,7 @@ const API_URL = "https://ngoi-sao-xanh-news-api.donbienphong344.workers.dev";
 async function callAPI(action, params = {}) {
   // Thời hạn phía giao diện dài hơn giới hạn tương ứng ở Cloudflare Worker.
   const timeoutMs = action === "getSystemStatus" ? 20000
-    : action === "collectPrintNews" ? 100000
+    : (action === "collectPrintNews" || action === "analyzePrintNewsUrl") ? 100000
     : 55000;
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
